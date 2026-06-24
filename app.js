@@ -23,7 +23,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = 'ver.1.0.0';
+const VERSION = 'ver.1.1.0';
 const MP_BASE_URL = 'https://rinmeis.github.io/money_pocket/';
 
 let myUid = null;          // 匿名認証uid
@@ -114,13 +114,26 @@ function renderGroupHistory() {
     return;
   }
   el.innerHTML = list.map(g => `
-    <div class="group-history-item" onclick="goToGroup('${escHtml(g.groupId)}')">
-      <span class="group-history-name">${escHtml(g.name)}</span>
-      <i class="ti ti-chevron-right" aria-hidden="true"></i>
+    <div class="group-history-item">
+      <div class="group-history-main" onclick="goToGroup('${escHtml(g.groupId)}')">
+        <span class="group-history-name">${escHtml(g.name)}</span>
+        <i class="ti ti-chevron-right" aria-hidden="true"></i>
+      </div>
+      <button class="group-history-del" onclick="removeGroupFromHistory('${escHtml(g.groupId)}')" aria-label="リストから削除"><i class="ti ti-x" aria-hidden="true"></i></button>
     </div>`).join('');
 }
 window.goToGroup = function(gid) {
   location.href = location.pathname + '?g=' + encodeURIComponent(gid);
+};
+// グループ画面から一覧（ホーム）へ戻る
+window.goHome = function() {
+  location.href = location.pathname;
+};
+// 履歴リストからグループを消す（localStorageのみ。Firestoreのグループ自体は削除しない）
+window.removeGroupFromHistory = function(gid) {
+  if (!confirm('このグループを一覧から消去しますか？\n（グループ自体は削除されず、URLから再度開けます）')) return;
+  saveGroupHistory(loadGroupHistory().filter(g => g.groupId !== gid));
+  renderGroupHistory();
 };
 
 /* ── グループ作成モーダル ── */
