@@ -23,7 +23,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = 'ver.1.1.0';
+const VERSION = 'ver.1.2.0';
 const MP_BASE_URL = 'https://rinmeis.github.io/money_pocket/';
 
 let myUid = null;          // 匿名認証uid
@@ -106,21 +106,52 @@ function enterHomeScreen() {
   showScreen('home');
 }
 
-function renderGroupHistory() {
-  const list = loadGroupHistory();
-  const el = document.getElementById('group-history-list');
-  if (!list.length) {
-    el.innerHTML = `<div class="history-empty">まだ参加したグループはありません</div>`;
-    return;
-  }
-  el.innerHTML = list.map(g => `
+// 履歴1件分のHTML。withDel=true のとき「リストから消去」×ボタンを付ける
+function groupHistoryItemHtml(g, withDel) {
+  return `
     <div class="group-history-item">
       <div class="group-history-main" onclick="goToGroup('${escHtml(g.groupId)}')">
         <span class="group-history-name">${escHtml(g.name)}</span>
         <i class="ti ti-chevron-right" aria-hidden="true"></i>
       </div>
-      <button class="group-history-del" onclick="removeGroupFromHistory('${escHtml(g.groupId)}')" aria-label="リストから削除"><i class="ti ti-x" aria-hidden="true"></i></button>
-    </div>`).join('');
+      ${withDel ? `<button class="group-history-del" onclick="removeGroupFromHistory('${escHtml(g.groupId)}')" aria-label="リストから削除"><i class="ti ti-x" aria-hidden="true"></i></button>` : ''}
+    </div>`;
+}
+
+// 参加中（未ロック）と終了（ロック済み）に分けて表示。
+// 終了判定は各グループのFirestore上の locked を見る。終了グループのみ×で消去可。
+async function renderGroupHistory() {
+  const list = loadGroupHistory();
+  const activeEl = document.getElementById('group-history-active');
+  const finishedEl = document.getElementById('group-history-finished');
+  if (!list.length) {
+    activeEl.innerHTML = `<div class="history-empty">まだ参加したグループはありません</div>`;
+    finishedEl.innerHTML = `<div class="history-empty">終了したグループはありません</div>`;
+    return;
+  }
+  activeEl.innerHTML = `<div class="history-empty">読み込み中…</div>`;
+  finishedEl.innerHTML = '';
+
+  // 各グループの locked 状態を取得（取得不可・不在は終了扱いにして消去可能にする）
+  const results = await Promise.all(list.map(async g => {
+    try {
+      const snap = await getDoc(doc(db, 'groups', g.groupId));
+      if (!snap.exists()) return { ...g, finished: true };
+      return { ...g, finished: !!snap.data().locked };
+    } catch (e) {
+      return { ...g, finished: true };
+    }
+  }));
+
+  const active = results.filter(r => !r.finished);
+  const finished = results.filter(r => r.finished);
+
+  activeEl.innerHTML = active.length
+    ? active.map(g => groupHistoryItemHtml(g, false)).join('')
+    : `<div class="history-empty">参加中のグループはありません</div>`;
+  finishedEl.innerHTML = finished.length
+    ? finished.map(g => groupHistoryItemHtml(g, true)).join('')
+    : `<div class="history-empty">終了したグループはありません</div>`;
 }
 window.goToGroup = function(gid) {
   location.href = location.pathname + '?g=' + encodeURIComponent(gid);
