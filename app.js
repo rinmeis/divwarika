@@ -23,7 +23,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = 'ver.1.2.0';
+const VERSION = 'ver.1.3.0';
 const MP_BASE_URL = 'https://rinmeis.github.io/money_pocket/';
 
 let myUid = null;          // 匿名認証uid
@@ -308,6 +308,35 @@ window.submitJoinGroup = async function() {
   }
 };
 
+/* ── 名前変更モーダル（自分自身のみ変更可） ── */
+window.openRenameModal = function() {
+  if (!myMember) return;
+  document.getElementById('rename-input').value = myMember.name;
+  lockScroll();
+  document.getElementById('rename-modal').classList.add('open');
+};
+window.closeRenameModal = function() {
+  document.getElementById('rename-modal').classList.remove('open');
+  unlockScroll();
+};
+window.submitRename = async function() {
+  if (!myMember) return;
+  const name = document.getElementById('rename-input').value.trim();
+  if (!name) { alert('名前を入力してください'); return; }
+  if (name.length > 20) { alert('名前は20文字以内で入力してください'); return; }
+  if (name !== myMember.name && members.some(m => m.name === name)) {
+    alert('同じ名前の参加者がすでにいます。別の名前を入力してください');
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'groups', groupId, 'members', myMember.id), { name });
+    closeRenameModal();
+  } catch (err) {
+    console.error(err);
+    alert('名前の変更に失敗しました。通信状況をご確認のうえ再度お試しください。');
+  }
+};
+
 /* ── 共有URLコピー ── */
 window.copyShareUrl = async function() {
   const url = location.origin + location.pathname + '?g=' + encodeURIComponent(groupId);
@@ -328,22 +357,34 @@ function renderGroupScreen() {
   document.getElementById('group-name-label').textContent = groupData.name;
   document.getElementById('lock-badge').style.display = groupData.locked ? 'flex' : 'none';
 
-  // メンバータグ
-  document.getElementById('member-tags').innerHTML = members.map(m =>
-    `<span class="member-tag${m.uid===myUid?' me':''}">${escHtml(m.name)}${m.uid===myUid?'（あなた）':''}</span>`
-  ).join('');
+  // メンバータグ（自分のタグにだけ名前変更ボタンを付ける）
+  document.getElementById('member-tags').innerHTML = members.map(m => {
+    const isMe = m.uid === myUid;
+    const editBtn = isMe
+      ? `<button class="rename-btn" onclick="openRenameModal()" aria-label="名前を変更"><i class="ti ti-pencil" aria-hidden="true"></i></button>`
+      : '';
+    return `<span class="member-tag${isMe?' me':''}">${escHtml(m.name)}${isMe?'（あなた）':''}${editBtn}</span>`;
+  }).join('');
 
-  // 立替を追加ボタン・追加ボタン群はロック中は隠す
+  // 立替を追加ボタンはロック中は隠す。ロックボタンはロック中/解除中で切替表示
   document.getElementById('btn-add-expense').style.display = groupData.locked ? 'none' : 'flex';
-  document.getElementById('lock-section').style.display = groupData.locked ? 'none' : 'block';
+  document.getElementById('btn-lock').style.display = groupData.locked ? 'none' : 'flex';
+  document.getElementById('btn-unlock').style.display = groupData.locked ? 'flex' : 'none';
 
   renderExpenseList();
   renderSettlement();
+  renderSubtotals();
 }
 
 function memberName(memberId) {
   const m = members.find(x => x.id === memberId);
   return m ? m.name : '（退出済み）';
+}
+
+// 対象者の名前を「A・B・C」の形にまとめる
+function targetNamesText(exp) {
+  const ids = Array.isArray(exp.targets) ? exp.targets : [];
+  return ids.map(id => memberName(id)).join('・');
 }
 
 function renderExpenseList() {
@@ -356,13 +397,15 @@ function renderExpenseList() {
     const payerName = memberName(e.payerMemberId);
     const targetCount = Array.isArray(e.targets) ? e.targets.length : 0;
     const splitLabel = e.splitType === 'ratio' ? '比率' : `均等${targetCount}人`;
-    const editable = !groupData.locked && e.creatorUid === myUid;
+    // ロックされていなければ、グループの誰でも編集できる（本人チェックは外している）
+    const editable = !groupData.locked;
     return `<div class="expense-card${editable?' editable':''}" ${editable?`onclick="openExpenseModal('${e.id}')"`:''}>
       <div class="expense-card-top">
         <span class="expense-card-desc">${escHtml(e.description || '')}</span>
         <span class="expense-card-amt">¥${yen(e.amount)}</span>
       </div>
       <div class="expense-card-sub">${escHtml(payerName)}が立替・${splitLabel}</div>
+      <div class="expense-card-targets">対象：${escHtml(targetNamesText(e))}</div>
     </div>`;
   }).join('');
 }
@@ -569,6 +612,16 @@ window.confirmLockGroup = async function() {
   }
 };
 
+window.confirmUnlockGroup = async function() {
+  if (!confirm('ロックを解除します。以降、立替の追加・編集・削除が再びできるようになります。よろしいですか？')) return;
+  try {
+    await updateDoc(doc(db, 'groups', groupId), { locked: false });
+  } catch (err) {
+    console.error(err);
+    alert('ロック解除に失敗しました。通信状況をご確認のうえ再度お試しください。');
+  }
+};
+
 /* ══════════════════════════
    清算アルゴリズム
    1. 各立替を整数で按分（按分の端数は立替者以外・参加順に1円ずつ配分）
@@ -713,6 +766,31 @@ function renderSettlement() {
         <span class="transfer-amt">¥${yen(t.amount)}</span>
       </div>`).join('') + `</div>`;
   }
+}
+
+// 全立替を通して、各メンバーの小計（相殺前の負担合計）を計算
+function computeSubtotals() {
+  const subtotal = {};
+  members.forEach(m => { subtotal[m.id] = 0; });
+  expenses.forEach(exp => {
+    const shares = splitExpenseAmounts(exp);
+    Object.keys(shares).forEach(mid => {
+      if (subtotal[mid] !== undefined) subtotal[mid] += shares[mid];
+    });
+  });
+  return subtotal; // {memberId: integer}
+}
+
+function renderSubtotals() {
+  const subtotal = computeSubtotals();
+  const el = document.getElementById('settlement-subtotal-list');
+  el.innerHTML = members.map(m => {
+    const v = subtotal[m.id] || 0;
+    return `<div class="subtotal-card">
+      <span class="subtotal-name">${escHtml(m.name)}${m.uid===myUid?'（あなた）':''}</span>
+      <span class="subtotal-amt">¥${yen(v)}</span>
+    </div>`;
+  }).join('');
 }
 
 function renderSendMpButton() {

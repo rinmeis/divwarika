@@ -74,8 +74,12 @@
       <div id="settlement-balance-list"></div>
       <div id="settlement-transfer-list"></div>
 
+      <div class="section-title">小計</div>
+      <div id="settlement-subtotal-list"></div>
+
       <div class="lock-section" id="lock-section">
         <button class="lock-btn" id="btn-lock" onclick="confirmLockGroup()"><i class="ti ti-lock" aria-hidden="true"></i>清算を確定（ロック）</button>
+        <button class="unlock-btn" id="btn-unlock" onclick="confirmUnlockGroup()" style="display:none"><i class="ti ti-lock-open" aria-hidden="true"></i>ロックを解除する</button>
       </div>
 
     </div>
@@ -125,6 +129,23 @@
       </div>
       <div class="modal-actions">
         <button class="btn-save" style="flex:1" onclick="submitJoinGroup()">参加する</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 名前変更モーダル ══ -->
+<div class="modal-overlay" id="rename-modal">
+  <div class="modal-sheet">
+    <div class="modal-sheet-inner">
+      <div class="modal-title">名前を変更</div>
+      <div class="form-row">
+        <label class="form-label">新しい名前</label>
+        <input class="form-input" type="text" id="rename-input" maxlength="20">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeRenameModal()">キャンセル</button>
+        <button class="btn-save" onclick="submitRename()">保存</button>
       </div>
     </div>
   </div>
