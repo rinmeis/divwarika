@@ -41,10 +41,14 @@
         <i class="ti ti-plus" aria-hidden="true"></i>新しいグループを作る
       </button>
 
-      <div class="section-title">参加したグループ</div>
+      <div class="section-title-row" style="margin:18px 0 10px">
+        <span class="section-badge badge-sky"><i class="ti ti-users" aria-hidden="true"></i>参加したグループ</span>
+      </div>
       <div id="group-history-active"></div>
 
-      <div class="section-title">終了したグループ</div>
+      <div class="section-title-row" style="margin:18px 0 10px">
+        <span class="section-badge badge-pink"><i class="ti ti-archive" aria-hidden="true"></i>終了したグループ</span>
+      </div>
       <div id="group-history-finished"></div>
     </div>
   </div>
@@ -65,16 +69,24 @@
       </div>
 
       <div class="section-title-row">
-        <div class="section-title" style="margin:0">立替一覧</div>
+        <span class="section-badge badge-pink"><i class="ti ti-receipt" aria-hidden="true"></i>立替一覧</span>
         <button class="add-expense-btn" id="btn-add-expense" onclick="openExpenseModal()"><i class="ti ti-plus" aria-hidden="true"></i>立替を追加</button>
       </div>
       <div id="expense-list"></div>
 
-      <div class="section-title">清算結果</div>
+      <div class="section-title-row" style="margin:18px 0 10px">
+        <span class="section-badge badge-emerald"><i class="ti ti-report-money" aria-hidden="true"></i>清算結果</span>
+      </div>
       <div id="settlement-balance-list"></div>
+
+      <div class="section-title-row" style="margin:18px 0 10px">
+        <span class="section-badge badge-sky"><i class="ti ti-cash" aria-hidden="true"></i>送金</span>
+      </div>
       <div id="settlement-transfer-list"></div>
 
-      <div class="section-title">小計</div>
+      <div class="section-title-row" style="margin:18px 0 10px">
+        <span class="section-badge badge-purple"><i class="ti ti-calculator" aria-hidden="true"></i>小計</span>
+      </div>
       <div id="settlement-subtotal-list"></div>
 
       <div class="lock-section" id="lock-section">
