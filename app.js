@@ -5,7 +5,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/fireba
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
-  getDoc, getDocs, onSnapshot, serverTimestamp, query
+  getDoc, getDocs, onSnapshot, serverTimestamp, query,
+  runTransaction, writeBatch, increment
 } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -23,7 +24,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = 'ver.1.4.0';
+const VERSION = 'ver.1.5.0';
 const MP_BASE_URL = 'https://rinmeis.github.io/money_pocket/';
 
 let myUid = null;          // 匿名認証uid
@@ -31,11 +32,13 @@ let groupId = null;        // URLの ?g= パラメータ
 let groupData = null;      // groups/{groupId} の最新ドキュメント
 let members = [];          // members 配列（joinedAt昇順）
 let expenses = [];         // expenses 配列（createdAt昇順）
+let receivedChecks = [];   // groups/{gid}/receivedChecks の現在のドキュメント一覧
 let myMember = null;       // 自分のuidに対応するmember(無ければnull)
 
 let unsubGroup = null;
 let unsubMembers = null;
 let unsubExpenses = null;
+let unsubReceivedChecks = null;
 
 let editingExpenseId = null;   // 編集中の立替id（nullなら新規）
 let splitType = 'equal';       // 立替モーダル内の分け方トグル状態
@@ -249,6 +252,12 @@ function subscribeGroupRealtime(gid) {
     renderGroupScreen();
   }, (err) => console.error('expenses onSnapshot error', err));
 
+  // receivedChecks（送金の受け取りチェック。ドキュメントIDは "受取人uid__送金元memberId"）
+  unsubReceivedChecks = onSnapshot(query(collection(db, 'groups', gid, 'receivedChecks')), (snap) => {
+    receivedChecks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderGroupScreen();
+  }, (err) => console.error('receivedChecks onSnapshot error', err));
+
   showScreen('group');
 }
 
@@ -272,9 +281,10 @@ function checkJoinedOrPrompt(gid) {
 }
 
 function unsubscribeAll() {
-  if (unsubGroup)    { unsubGroup();    unsubGroup = null; }
-  if (unsubMembers)  { unsubMembers();  unsubMembers = null; }
-  if (unsubExpenses) { unsubExpenses(); unsubExpenses = null; }
+  if (unsubGroup)         { unsubGroup();         unsubGroup = null; }
+  if (unsubMembers)       { unsubMembers();       unsubMembers = null; }
+  if (unsubExpenses)      { unsubExpenses();      unsubExpenses = null; }
+  if (unsubReceivedChecks){ unsubReceivedChecks(); unsubReceivedChecks = null; }
 }
 window.addEventListener('beforeunload', unsubscribeAll);
 window.addEventListener('pagehide', unsubscribeAll);
@@ -369,7 +379,11 @@ function renderGroupScreen() {
   // 立替を追加ボタンはロック中は隠す。ロックボタンはロック中/解除中で切替表示
   document.getElementById('btn-add-expense').style.display = groupData.locked ? 'none' : 'flex';
   document.getElementById('btn-lock').style.display = groupData.locked ? 'none' : 'flex';
-  document.getElementById('btn-unlock').style.display = groupData.locked ? 'flex' : 'none';
+  const btnUnlock = document.getElementById('btn-unlock');
+  btnUnlock.style.display = groupData.locked ? 'flex' : 'none';
+  const unlockBlocked = hasAnyReceivedCheck();
+  btnUnlock.disabled = unlockBlocked;
+  btnUnlock.title = unlockBlocked ? '受け取り済みの送金があるため、ロックを解除できません' : '';
 
   renderExpenseList();
   renderSettlement();
@@ -613,12 +627,65 @@ window.confirmLockGroup = async function() {
 };
 
 window.confirmUnlockGroup = async function() {
+  if (hasAnyReceivedCheck()) {
+    alert('受け取り済みのチェックがついている送金があるため、ロックを解除できません。');
+    return;
+  }
   if (!confirm('ロックを解除します。以降、立替の追加・編集・削除が再びできるようになります。よろしいですか？')) return;
   try {
-    await updateDoc(doc(db, 'groups', groupId), { locked: false });
+    const batch = writeBatch(db);
+    receivedChecks.forEach(c => {
+      batch.delete(doc(db, 'groups', groupId, 'receivedChecks', c.id));
+    });
+    batch.update(doc(db, 'groups', groupId), { locked: false, receivedCheckCount: 0 });
+    await batch.commit();
   } catch (err) {
     console.error(err);
-    alert('ロック解除に失敗しました。通信状況をご確認のうえ再度お試しください。');
+    if (err && err.code === 'permission-denied') {
+      alert('受け取り済みのチェックがついている送金があるため、ロックを解除できません。');
+    } else {
+      alert('ロック解除に失敗しました。通信状況をご確認のうえ再度お試しください。');
+    }
+  }
+};
+
+/* ══════════════════════════
+   送金の受け取りチェック
+   ドキュメントID = "受取人uid__送金元memberId"（本人確認をルール側でuidの文字列比較のみで行うため）
+══════════════════════════ */
+function transferCheckId(t) {
+  const toMember = members.find(m => m.id === t.to);
+  return toMember ? `${toMember.uid}__${t.from}` : null;
+}
+function isTransferChecked(t) {
+  const cid = transferCheckId(t);
+  return cid ? receivedChecks.some(c => c.id === cid) : false;
+}
+function hasAnyReceivedCheck() {
+  return receivedChecks.length > 0;
+}
+
+window.toggleReceivedCheck = async function(fromMemberId) {
+  if (!myMember || !groupData || !groupData.locked) return;
+  const cid = `${myUid}__${fromMemberId}`;
+  const checkRef = doc(db, 'groups', groupId, 'receivedChecks', cid);
+  const groupRef = doc(db, 'groups', groupId);
+  const alreadyChecked = receivedChecks.some(c => c.id === cid);
+  try {
+    await runTransaction(db, async (tx) => {
+      if (alreadyChecked) {
+        tx.delete(checkRef);
+        tx.update(groupRef, { receivedCheckCount: increment(-1) });
+      } else {
+        tx.set(checkRef, {
+          fromMemberId, toMemberId: myMember.id, checkedAt: serverTimestamp()
+        });
+        tx.update(groupRef, { receivedCheckCount: increment(1) });
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    alert('受け取りチェックの更新に失敗しました。通信状況をご確認のうえ再度お試しください。');
   }
 };
 
@@ -759,13 +826,25 @@ function renderSettlement() {
   if (!transfers.length) {
     transferEl.innerHTML = `<div class="transfer-empty">送金は発生しません</div>`;
   } else {
-    transferEl.innerHTML = `<div class="transfer-list">` + transfers.map(t => `
+    transferEl.innerHTML = `<div class="transfer-list">` + transfers.map(t => {
+      // 受け取りチェックはロック後のみ表示。押せるのは受け取る側(to)本人だけ
+      let checkHtml = '';
+      if (groupData.locked) {
+        const checked = isTransferChecked(t);
+        const isRecipient = myMember && t.to === myMember.id;
+        checkHtml = isRecipient
+          ? `<button class="received-check${checked?' checked':''}" onclick="toggleReceivedCheck('${escHtml(t.from)}')" aria-label="受け取り確認"><i class="ti ${checked?'ti-square-rounded-check':'ti-square-rounded'}" aria-hidden="true"></i></button>`
+          : `<span class="received-check-view${checked?' checked':''}"><i class="ti ${checked?'ti-square-rounded-check':'ti-square-rounded'}" aria-hidden="true"></i></span>`;
+      }
+      return `
       <div class="transfer-row">
         <span class="transfer-from">${escHtml(memberName(t.from))}</span>
         <i class="ti ti-arrow-right transfer-arrow" aria-hidden="true"></i>
         <span class="transfer-to">${escHtml(memberName(t.to))}</span>
         <span class="transfer-amt">¥${yen(t.amount)}</span>
-      </div>`).join('') + `</div>`;
+        ${checkHtml}
+      </div>`;
+    }).join('') + `</div>`;
   }
 }
 
