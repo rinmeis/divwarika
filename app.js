@@ -23,7 +23,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = 'ver.1.3.2';
+const VERSION = 'ver.1.4.0';
 const MP_BASE_URL = 'https://rinmeis.github.io/money_pocket/';
 
 let myUid = null;          // 匿名認証uid
@@ -624,7 +624,7 @@ window.confirmUnlockGroup = async function() {
 
 /* ══════════════════════════
    清算アルゴリズム
-   1. 各立替を整数で按分（按分の端数は立替者以外・参加順に1円ずつ配分）
+   1. 各立替を整数で按分（按分の端数は立替者以外・参加が遅い順に1円ずつ配分）
    2. メンバーごとのbalance = 立替合計 - 取り分合計
    3. 貪欲法で最小送金回数の送金リストを作成
 ══════════════════════════ */
@@ -656,11 +656,12 @@ function splitExpenseAmounts(exp) {
 
   let remainder = amount - flooredTotal; // 1円ずつ配るべき残り
 
-  // 配分順: 参加(joinedAt)順。立替者は対象に含まれていても常にfloorのまま(最少負担)
+  // 配分順: 参加(joinedAt)が遅い順。立替者は対象に含まれていても常にfloorのまま(最少負担)
   const payerId = exp.payerMemberId;
   const orderedRecipients = members
     .map(m => m.id)
-    .filter(mid => targets.includes(mid) && mid !== payerId);
+    .filter(mid => targets.includes(mid) && mid !== payerId)
+    .reverse();
 
   let i = 0;
   while (remainder > 0 && orderedRecipients.length > 0) {
