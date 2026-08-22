@@ -40,7 +40,7 @@ const db = getFirestore(fbApp);
 /* ══════════════════════════
    定数・共有状態
 ══════════════════════════ */
-const VERSION = "ver.1.6.0";
+const VERSION = "ver.1.6.1";
 const MP_BASE_URL = "https://rinmeis.github.io/money_pocket/";
 
 let myUid = null; // 匿名認証uid
