@@ -1,211 +1,331 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="divwarika">
-<title>divwarika</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<div class="app">
-
-  <!-- Header -->
-  <div class="header">
-    <h1 id="header-title">divwarika</h1>
-    <div style="text-align:right">
-      <span class="header-ver" id="header-ver"></span>
-    </div>
-  </div>
-
-  <!-- ══ ローディング ══ -->
-  <div id="screen-loading" class="screen active">
-    <div class="loading-wrap">
-      <div class="loading-spinner"></div>
-      <div class="loading-text">読み込み中…</div>
-    </div>
-  </div>
-
-  <!-- ══ ホーム画面 ══ -->
-  <div id="screen-home" class="screen">
-    <div class="home-screen">
-      <div class="intro-card">
-        <div class="intro-title"><i class="ti ti-users-group" aria-hidden="true"></i>割り勘アプリについて</div>
-        <p class="intro-text">グループを作って、立替えた金額をみんなで入力するだけ。最小の送金回数で清算方法を自動計算します。グループのURLを共有すれば、参加者は全員リアルタイムで反映を確認できます。</p>
-      </div>
-
-      <button class="primary-btn" id="btn-create-group" onclick="openCreateGroupModal()">
-        <i class="ti ti-plus" aria-hidden="true"></i>新しいグループを作る
-      </button>
-
-      <div class="section-title-row" style="margin:18px 0 10px">
-        <span class="section-badge badge-sky"><i class="ti ti-users" aria-hidden="true"></i>参加したグループ</span>
-      </div>
-      <div id="group-history-active"></div>
-
-      <div class="section-title-row" style="margin:18px 0 10px">
-        <span class="section-badge badge-pink"><i class="ti ti-archive" aria-hidden="true"></i>終了したグループ</span>
-      </div>
-      <div id="group-history-finished"></div>
-    </div>
-  </div>
-
-  <!-- ══ グループ画面 ══ -->
-  <div id="screen-group" class="screen">
-    <div class="group-screen">
-
-      <button class="back-home-btn" onclick="goHome()"><i class="ti ti-arrow-left" aria-hidden="true"></i>グループ一覧へ戻る</button>
-
-      <div class="group-top-card">
-        <div class="group-top-row">
-          <div class="group-name" id="group-name-label"></div>
-          <span class="lock-badge" id="lock-badge" style="display:none"><i class="ti ti-lock" aria-hidden="true"></i>ロック済み</span>
-        </div>
-        <div class="member-tags" id="member-tags"></div>
-        <button class="share-btn" id="btn-share" onclick="copyShareUrl()"><i class="ti ti-link" aria-hidden="true"></i>このグループのURLをコピー</button>
-      </div>
-
-      <div class="section-title-row">
-        <span class="section-badge badge-pink"><i class="ti ti-receipt" aria-hidden="true"></i>立替一覧</span>
-        <button class="add-expense-btn" id="btn-add-expense" onclick="openExpenseModal()"><i class="ti ti-plus" aria-hidden="true"></i>立替を追加</button>
-      </div>
-      <div id="expense-list"></div>
-
-      <div class="section-title-row" style="margin:18px 0 10px">
-        <span class="section-badge badge-emerald"><i class="ti ti-report-money" aria-hidden="true"></i>清算結果</span>
-      </div>
-      <div id="settlement-balance-list"></div>
-
-      <div class="section-title-row" style="margin:18px 0 10px">
-        <span class="section-badge badge-sky"><i class="ti ti-cash" aria-hidden="true"></i>送金</span>
-      </div>
-      <div id="settlement-transfer-list"></div>
-
-      <div class="section-title-row" style="margin:18px 0 10px">
-        <span class="section-badge badge-purple"><i class="ti ti-calculator" aria-hidden="true"></i>小計</span>
-      </div>
-      <div id="settlement-subtotal-list"></div>
-
-      <div class="lock-section" id="lock-section">
-        <button class="lock-btn" id="btn-lock" onclick="confirmLockGroup()"><i class="ti ti-lock" aria-hidden="true"></i>清算を確定（ロック）</button>
-        <button class="unlock-btn" id="btn-unlock" onclick="confirmUnlockGroup()" style="display:none"><i class="ti ti-lock-open" aria-hidden="true"></i>ロックを解除する</button>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- ══ グループが見つからない ══ -->
-  <div id="screen-notfound" class="screen">
-    <div class="notfound-wrap">
-      <i class="ti ti-mood-confuzed" aria-hidden="true"></i>
-      <div class="notfound-text">グループが見つかりませんでした。<br>URLをご確認ください。</div>
-      <button class="primary-btn" onclick="location.href=location.pathname">ホームへ戻る</button>
-    </div>
-  </div>
-
-</div><!-- .app -->
-
-<!-- ══ グループ作成モーダル ══ -->
-<div class="modal-overlay" id="create-group-modal">
-  <div class="modal-sheet">
-    <div class="modal-sheet-inner">
-      <div class="modal-title">新しいグループを作る</div>
-      <div class="form-row">
-        <label class="form-label">グループ名</label>
-        <input class="form-input" type="text" id="new-group-name" placeholder="例：沖縄旅行" maxlength="50">
-      </div>
-      <div class="form-row">
-        <label class="form-label">あなたの名前</label>
-        <input class="form-input" type="text" id="new-group-myname" placeholder="例：たろう" maxlength="20">
-      </div>
-      <div class="modal-actions">
-        <button class="btn-cancel" onclick="closeCreateGroupModal()">キャンセル</button>
-        <button class="btn-save" onclick="submitCreateGroup()">作成する</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ══ 参加モーダル ══ -->
-<div class="modal-overlay" id="join-group-modal">
-  <div class="modal-sheet">
-    <div class="modal-sheet-inner">
-      <div class="modal-title">グループに参加</div>
-      <p class="join-desc" id="join-group-desc"></p>
-      <div class="form-row">
-        <label class="form-label">あなたの名前</label>
-        <input class="form-input" type="text" id="join-myname" placeholder="例：はなこ" maxlength="20">
-      </div>
-      <div class="modal-actions">
-        <button class="btn-save" style="flex:1" onclick="submitJoinGroup()">参加する</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ══ 名前変更モーダル ══ -->
-<div class="modal-overlay" id="rename-modal">
-  <div class="modal-sheet">
-    <div class="modal-sheet-inner">
-      <div class="modal-title">名前を変更</div>
-      <div class="form-row">
-        <label class="form-label">新しい名前</label>
-        <input class="form-input" type="text" id="rename-input" maxlength="20">
-      </div>
-      <div class="modal-actions">
-        <button class="btn-cancel" onclick="closeRenameModal()">キャンセル</button>
-        <button class="btn-save" onclick="submitRename()">保存</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ══ 立替 追加/編集モーダル ══ -->
-<div class="modal-overlay" id="expense-modal">
-  <div class="modal-sheet">
-    <div class="modal-sheet-inner">
-      <div class="modal-title" id="expense-modal-title">立替を追加</div>
-
-      <div class="form-row">
-        <label class="form-label">立替者</label>
-        <select class="form-select" id="exp-payer"></select>
-      </div>
-
-      <div class="form-row">
-        <label class="form-label">金額</label>
-        <input class="form-input" type="number" id="exp-amount" inputmode="numeric" placeholder="0">
-      </div>
-
-      <div class="form-row">
-        <label class="form-label">説明</label>
-        <input class="form-input" type="text" id="exp-desc" placeholder="例：夕食代" maxlength="100">
-      </div>
-
-      <div class="form-row">
-        <label class="form-label">対象者</label>
-        <div id="exp-targets"></div>
-      </div>
-
-      <div class="form-row">
-        <div class="toggle-row">
-          <label class="form-label" style="margin-bottom:0">比率で分ける</label>
-          <div class="toggle-switch" id="exp-split-toggle" onclick="toggleSplitType()"><div class="toggle-thumb"></div></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="divwarika" />
+    <title>divwarika</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Header -->
+      <div class="header">
+        <h1 id="header-title">divwarika</h1>
+        <div style="text-align: right">
+          <span class="header-ver" id="header-ver"></span>
         </div>
       </div>
 
-      <div class="form-row" id="exp-ratio-row" style="display:none">
-        <label class="form-label">比率</label>
-        <div id="exp-ratios"></div>
+      <!-- ══ ローディング ══ -->
+      <div id="screen-loading" class="screen active">
+        <div class="loading-wrap">
+          <div class="loading-spinner"></div>
+          <div class="loading-text">読み込み中…</div>
+        </div>
       </div>
 
-      <div class="modal-actions" id="expense-modal-actions"></div>
-    </div>
-  </div>
-</div>
+      <!-- ══ ホーム画面 ══ -->
+      <div id="screen-home" class="screen">
+        <div class="home-screen">
+          <div class="intro-card">
+            <div class="intro-title">
+              <i class="ti ti-users-group" aria-hidden="true"></i
+              >割り勘アプリについて
+            </div>
+            <p class="intro-text">
+              グループを作って、立替えた金額をみんなで入力するだけ。最小の送金回数で清算方法を自動計算します。グループのURLを共有すれば、参加者は全員リアルタイムで反映を確認できます。
+            </p>
+          </div>
 
-<script type="module" src="app.js"></script>
-</body>
+          <button
+            class="primary-btn"
+            id="btn-create-group"
+            onclick="openCreateGroupModal()"
+          >
+            <i class="ti ti-plus" aria-hidden="true"></i>新しいグループを作る
+          </button>
+
+          <div class="section-title-row" style="margin: 18px 0 10px">
+            <span class="section-badge badge-sky"
+              ><i class="ti ti-users" aria-hidden="true"></i
+              >参加したグループ</span
+            >
+          </div>
+          <div id="group-history-active"></div>
+
+          <div class="section-title-row" style="margin: 18px 0 10px">
+            <span class="section-badge badge-pink"
+              ><i class="ti ti-archive" aria-hidden="true"></i
+              >終了したグループ</span
+            >
+          </div>
+          <div id="group-history-finished"></div>
+        </div>
+      </div>
+
+      <!-- ══ グループ画面 ══ -->
+      <div id="screen-group" class="screen">
+        <div class="group-screen">
+          <button class="back-home-btn" onclick="goHome()">
+            <i class="ti ti-arrow-left" aria-hidden="true"></i
+            >グループ一覧へ戻る
+          </button>
+
+          <div class="group-top-card">
+            <div class="group-top-row">
+              <div class="group-name" id="group-name-label"></div>
+              <span class="lock-badge" id="lock-badge" style="display: none"
+                ><i class="ti ti-lock" aria-hidden="true"></i>ロック済み</span
+              >
+            </div>
+            <div class="member-tags" id="member-tags"></div>
+            <button class="share-btn" id="btn-share" onclick="copyShareUrl()">
+              <i class="ti ti-link" aria-hidden="true"></i
+              >このグループのURLをコピー
+            </button>
+          </div>
+
+          <div class="section-title-row">
+            <span class="section-badge badge-pink"
+              ><i class="ti ti-receipt" aria-hidden="true"></i>立替一覧</span
+            >
+            <button
+              class="add-expense-btn"
+              id="btn-add-expense"
+              onclick="openExpenseModal()"
+            >
+              <i class="ti ti-plus" aria-hidden="true"></i>立替を追加
+            </button>
+          </div>
+          <div id="expense-list"></div>
+
+          <div class="section-title-row" style="margin: 18px 0 10px">
+            <span class="section-badge badge-emerald"
+              ><i class="ti ti-report-money" aria-hidden="true"></i
+              >清算結果</span
+            >
+          </div>
+          <div id="settlement-balance-list"></div>
+
+          <div class="section-title-row" style="margin: 18px 0 10px">
+            <span class="section-badge badge-sky"
+              ><i class="ti ti-cash" aria-hidden="true"></i>送金</span
+            >
+          </div>
+          <div id="settlement-transfer-list"></div>
+
+          <div class="section-title-row" style="margin: 18px 0 10px">
+            <span class="section-badge badge-purple"
+              ><i class="ti ti-calculator" aria-hidden="true"></i>小計</span
+            >
+          </div>
+          <div id="settlement-subtotal-list"></div>
+
+          <div class="lock-section" id="lock-section">
+            <button class="lock-btn" id="btn-lock" onclick="confirmLockGroup()">
+              <i class="ti ti-lock" aria-hidden="true"></i>清算を確定（ロック）
+            </button>
+            <button
+              class="unlock-btn"
+              id="btn-unlock"
+              onclick="confirmUnlockGroup()"
+              style="display: none"
+            >
+              <i class="ti ti-lock-open" aria-hidden="true"></i>ロックを解除する
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ グループが見つからない ══ -->
+      <div id="screen-notfound" class="screen">
+        <div class="notfound-wrap">
+          <i class="ti ti-mood-confuzed" aria-hidden="true"></i>
+          <div class="notfound-text">
+            グループが見つかりませんでした。<br />URLをご確認ください。
+          </div>
+          <button
+            class="primary-btn"
+            onclick="location.href = location.pathname"
+          >
+            ホームへ戻る
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- .app -->
+
+    <!-- ══ グループ作成モーダル ══ -->
+    <div class="modal-overlay" id="create-group-modal">
+      <div class="modal-sheet">
+        <div class="modal-sheet-inner">
+          <div class="modal-title">新しいグループを作る</div>
+          <div class="form-row">
+            <label class="form-label">グループ名</label>
+            <input
+              class="form-input"
+              type="text"
+              id="new-group-name"
+              placeholder="例：沖縄旅行"
+              maxlength="50"
+            />
+          </div>
+          <div class="form-row">
+            <label class="form-label">あなたの名前</label>
+            <input
+              class="form-input"
+              type="text"
+              id="new-group-myname"
+              placeholder="例：たろう"
+              maxlength="20"
+            />
+          </div>
+          <div class="modal-actions">
+            <button class="btn-cancel" onclick="closeCreateGroupModal()">
+              キャンセル
+            </button>
+            <button class="btn-save" onclick="submitCreateGroup()">
+              作成する
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ 参加モーダル ══ -->
+    <div class="modal-overlay" id="join-group-modal">
+      <div class="modal-sheet">
+        <div class="modal-sheet-inner">
+          <div class="modal-title">グループに参加</div>
+          <p class="join-desc" id="join-group-desc"></p>
+          <div class="form-row">
+            <label class="form-label">あなたの名前</label>
+            <input
+              class="form-input"
+              type="text"
+              id="join-myname"
+              placeholder="例：はなこ"
+              maxlength="20"
+            />
+          </div>
+          <div class="modal-actions">
+            <button
+              class="btn-save"
+              style="flex: 1"
+              onclick="submitJoinGroup()"
+            >
+              参加する
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ 名前変更モーダル ══ -->
+    <div class="modal-overlay" id="rename-modal">
+      <div class="modal-sheet">
+        <div class="modal-sheet-inner">
+          <div class="modal-title">名前を変更</div>
+          <div class="form-row">
+            <label class="form-label">新しい名前</label>
+            <input
+              class="form-input"
+              type="text"
+              id="rename-input"
+              maxlength="20"
+            />
+          </div>
+          <div class="modal-actions">
+            <button class="btn-cancel" onclick="closeRenameModal()">
+              キャンセル
+            </button>
+            <button class="btn-save" onclick="submitRename()">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ 立替 追加/編集モーダル ══ -->
+    <div class="modal-overlay" id="expense-modal">
+      <div class="modal-sheet">
+        <div class="modal-sheet-inner">
+          <div class="modal-title" id="expense-modal-title">立替を追加</div>
+
+          <div class="form-row">
+            <label class="form-label">立替者</label>
+            <select class="form-select" id="exp-payer"></select>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">金額</label>
+            <input
+              class="form-input"
+              type="number"
+              id="exp-amount"
+              inputmode="numeric"
+              placeholder="0"
+            />
+            <div id="exp-amount-items"></div>
+            <button
+              type="button"
+              class="add-amount-item-btn"
+              onclick="addAmountItem()"
+            >
+              <i class="ti ti-plus" aria-hidden="true"></i>内訳を追加
+            </button>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">説明</label>
+            <input
+              class="form-input"
+              type="text"
+              id="exp-desc"
+              placeholder="例：夕食代"
+              maxlength="100"
+            />
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">対象者</label>
+            <div id="exp-targets"></div>
+          </div>
+
+          <div class="form-row">
+            <div class="toggle-row">
+              <label class="form-label" style="margin-bottom: 0"
+                >比率で分ける</label
+              >
+              <div
+                class="toggle-switch"
+                id="exp-split-toggle"
+                onclick="toggleSplitType()"
+              >
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row" id="exp-ratio-row" style="display: none">
+            <label class="form-label">比率</label>
+            <div id="exp-ratios"></div>
+          </div>
+
+          <div class="modal-actions" id="expense-modal-actions"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="app.js"></script>
+  </body>
 </html>
