@@ -48,7 +48,8 @@ service cloud.firestore {
           && request.resource.data.description is string
           && request.resource.data.description.size() <= 100;
 
-        // ロックされていない間は、グループの誰でも編集可（本人限定は撤廃済み）
+        // 認証済みなら、グループの誰でも編集可（本人限定はver.1.3.0で撤廃済み）。
+        // 注意: ロック中の追加・編集・削除の禁止はUI(app.js)側だけで行っており、このルールでは強制していない。
         allow update: if request.auth != null
           && request.resource.data.amount is number
           && request.resource.data.amount >= 0
